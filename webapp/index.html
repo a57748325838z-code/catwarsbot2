@@ -112,7 +112,9 @@ async function gameAct(payload){
 }
 \nasync function act(payload){try{const result=await api('/api/action',payload);toast(result.message||'Готово!');await refresh()}catch(e){toast(e.message)}}
 document.addEventListener('click',e=>{
-const siegeStart=e.target.closest('[data-siege-start]');if(siegeStart){siegeAction({action:'siege_start',clan_id:siegeStart.dataset.siegeStart});return}\nconst siegeJoin=e.target.closest('[data-siege-join]');if(siegeJoin){siegeAction({action:'siege_join',game_id:siegeJoin.dataset.siegeJoin});return}\nconst cell=e.target.closest('[data-cell-x]');if(cell){gameAct({action:'tap',x:Number(cell.dataset.cellX),y:Number(cell.dataset.cellY)});return}
+const siegeStart=e.target.closest('[data-siege-start]');if(siegeStart){siegeAction({action:'siege_start',clan_id:siegeStart.dataset.siegeStart});return}
+const siegeJoin=e.target.closest('[data-siege-join]');if(siegeJoin){siegeAction({action:'siege_join',game_id:siegeJoin.dataset.siegeJoin});return}
+const cell=e.target.closest('[data-cell-x]');if(cell){gameAct({action:'tap',x:Number(cell.dataset.cellX),y:Number(cell.dataset.cellY)});return}
 const nav=e.target.closest('[data-page]');if(nav){go(nav.dataset.page);return}
 const tile=e.target.closest('[data-go]');if(tile){go(tile.dataset.go);return}
 const buy=e.target.closest('[data-buy]');if(buy){act({action:'buy',item:buy.dataset.buy});return}
