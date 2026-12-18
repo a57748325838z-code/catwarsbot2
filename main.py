@@ -5466,7 +5466,7 @@ def _mini_find_game(uid: int):
     key = str(uid)
     for game in GAMES.values():
         fighter = game.fighters.get(key)
-        if fighter and not fighter.dead and not game.finished:
+        if fighter and not game.finished:
             return game, fighter
     return None, None
 
@@ -5483,7 +5483,21 @@ def _mini_game_payload(uid: int) -> dict:
             }
         return {"active": False, "arena_players": 0, "arena_mobs": 0,
                 "available": ["arena", "quest"]}
-    rows = game.grid_text().splitlines()
+    rows = []
+    for y in range(game.height):
+        row = []
+        for x in range(game.width):
+            fighter_at = game.get_fighter_at(x, y)
+            material = game.materials[y][x]
+            if fighter_at:
+                row.append({"kind": "fighter", "icon": fighter_at.icon,
+                            "name": fighter_at.name, "mob": fighter_at.is_mob,
+                            "mob_type": fighter_at.mob_type})
+            elif material:
+                row.append({"kind": "terrain", "icon": material.icon})
+            else:
+                row.append({"kind": "terrain", "icon": game._empty_glyph(x, y)})
+        rows.append(row)
     mobs = [{"name": f.name, "x": f.x, "y": f.y, "hp": f.hp,
              "max_hp": f.initial_hp, "type": f.mob_type}
             for f in game.fighters.values() if f.is_mob and not f.dead]
@@ -5516,6 +5530,7 @@ async def mini_app_sieges(request: web.Request) -> web.Response:
                 "money": clan["money"], "war_open": war_open(clan)
             })
     active = []
+    dungeon = None
     if clan_id:
         for game in GAMES.values():
             if game.is_war and not game.finished and clan_id in (game.attacker_clan, game.defender_clan):
@@ -5524,8 +5539,11 @@ async def mini_app_sieges(request: web.Request) -> web.Response:
                     "side": "attacker" if game.attacker_clan == clan_id else "defender",
                     "fighters": len(game.humans(clan_id))
                 })
+            if isinstance(game, DungeonGame) and not game.finished and game.dungeon_clan == clan_id:
+                dungeon = {"id": game.game_id, "title": game.title, "phase": game.phase,
+                           "fighters": len(game.humans()), "minimum": DUNGEON_MIN_PLAYERS}
     return web.json_response({"ok": True, "clan": db.get_clan(clan_id) if clan_id else None,
-                              "targets": targets, "active": active})
+                              "targets": targets, "active": active, "dungeon": dungeon})
 
 
 
@@ -5557,6 +5575,26 @@ async def mini_app_game_action(request: web.Request) -> web.Response:
             await start_quest(MINI_BOT, user)
             message = "📜 Квест начался!"
         return web.json_response({"ok": True, "message": message,
+                                  "game": _mini_game_payload(uid)})
+    if action in ("dungeon_start", "dungeon_join"):
+        clan_id = user.get("clan_id")
+        clan = db.get_clan(clan_id) if clan_id else None
+        if not clan:
+            return web.json_response({"ok": False, "error": "Для подземелья нужен клан."}, status=403)
+        dungeon = next((g for g in GAMES.values()
+                        if isinstance(g, DungeonGame) and not g.finished and g.dungeon_clan == clan_id), None)
+        if action == "dungeon_start" and dungeon is None:
+            gid = f"d{next(DUNGEON_IDS)}"
+            dungeon = DungeonGame(gid, clan_id, clan["title"], MINI_BOT)
+            GAMES[gid] = dungeon
+            dungeon.enter_lobby()
+        if dungeon is None:
+            return web.json_response({"ok": False, "error": "Сбор в подземелье не найден."}, status=404)
+        ok, err = await dungeon_join(MINI_BOT, user, dungeon.game_id)
+        if not ok:
+            return web.json_response({"ok": False, "error": err}, status=409)
+        await dungeon.update_group_msgs()
+        return web.json_response({"ok": True, "message": "Ты вступил в сбор подземелья!",
                                   "game": _mini_game_payload(uid)})
     if action == "siege_start":
         game, fighter = _mini_find_game(uid)
