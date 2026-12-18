@@ -38,7 +38,7 @@ h2{font-size:18px;margin:20px 2px 10px}.hero{background:linear-gradient(130deg,#
 <section id="rating" class="page"><h2>🏆 Рейтинг игроков</h2><div id="ratingList" class="list"></div></section>
 <section id="castle" class="page"><h2>🏰 Клан и крепость</h2><div id="castleInfo" class="card"></div><h2>Участники клана</h2><div id="membersList" class="list"></div></section>
 <section id="arena" class="page"><h2>⚔️ Боевой зал</h2><div id="gameLobby" class="card"><b>Выбери режим</b><p class="muted">Бои используют тот же игровой движок CatWars, что и Telegram-бот.</p><div class="grid"><button class="btn" id="joinArena">🏟 Войти на арену</button><button class="btn secondary" id="startQuest">📜 Начать квест</button></div></div><div id="gamePanel" class="card hidden"><div class="row"><div><b id="gameTitle">Бой</b><div class="muted" id="gamePhase"></div></div><button class="btn secondary" id="leaveGame">Выйти</button></div><div class="battle-meta" id="battleStats"></div><div id="battleGrid" class="battle-grid"></div><div class="battle-log" id="battleLog"></div><div class="muted">Нажми на клетку: перемещение, атака врага или блок на своей клетке.</div></div><div id="gameNotice" class="notice hidden"></div></section>
-<section id="siege" class="page"><h2>🏯 Осады</h2><div class="card"><div style="font-size:36px">🛡️</div><b>Осады крепостей</b><p class="muted">Управление осадой связано с игровыми группами и пока остаётся в боте. В Mini App доступна информация о твоём клане и крепости.</p><button class="btn" id="openBot">Открыть бота</button></div></section>
+<section id="siege" class="page"><h2>🏯 Осады крепостей</h2><div id="siegeIntro" class="notice">Осады доступны участникам клана. Бот должен быть добавлен в группу клана и иметь право отправлять сообщения.</div><h2>Активные осады</h2><div id="activeSieges" class="list"></div><h2>Крепости для нападения</h2><div id="siegeTargets" class="list"></div></section>
 <section id="profile" class="page"><h2>👤 Профиль игрока</h2><div id="profileCard" class="card"></div></section>
 <div id="toast" class="notice hidden"></div>
 </main></div>
@@ -55,7 +55,7 @@ const num=n=>Number(n||0).toLocaleString('ru-RU');
 function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.remove('hidden');setTimeout(()=>el.classList.add('hidden'),2600)}
 async function api(path,body){const res=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'tma '+tg.initData,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok||!data.ok)throw new Error(data.error||'Ошибка запроса');return data}
 async function refresh(){state=await api('/api/state');render()}
-function go(page){if(gameTimer){clearInterval(gameTimer);gameTimer=null}document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===page));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));if(page==='arena'){loadGame();gameTimer=setInterval(()=>{if(document.getElementById('arena').classList.contains('active'))loadGame()},3500)}tg?.HapticFeedback?.selectionChanged();window.scrollTo({top:0,behavior:'smooth'})}
+function go(page){if(gameTimer){clearInterval(gameTimer);gameTimer=null}document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===page));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));if(page==='arena'){loadGame();gameTimer=setInterval(()=>{if(document.getElementById('arena').classList.contains('active'))loadGame()},3500)}if(page==='siege')loadSieges();tg?.HapticFeedback?.selectionChanged();window.scrollTo({top:0,behavior:'smooth'})}
 function render(){
 const p=state.player;
 document.getElementById('avatar').textContent=p.mask||'😼';document.getElementById('playerName').textContent=p.name||'Игрок';
@@ -90,13 +90,29 @@ function renderGame(){
  grid.innerHTML=gameState.grid.map((line,y)=>'<div style="display:contents">'+Array.from(line).map((cell,x)=>'<button class="battle-cell" data-cell-x="'+x+'" data-cell-y="'+y+'" aria-label="Клетка '+(x+1)+','+(y+1)+'">'+esc(cell)+'</button>').join('')+'</div>').join('');
  document.getElementById('battleLog').textContent=(gameState.logs||[]).join('\n');
 }
+
+async function loadSieges(){
+ try{
+  const data=await api('/api/sieges');
+  const intro=document.getElementById('siegeIntro');
+  if(!data.clan){intro.textContent='Ты пока не состоишь в клане. Вступи в группу клана через Telegram-бота, затем вернись сюда.'}
+  else{intro.textContent='Твой клан: '+data.clan.title+' · Уровень '+data.clan.level+'. Выбери крепость для осады.'}
+  document.getElementById('activeSieges').innerHTML=(data.active||[]).map(g=>'<div class="card row"><div><b>'+esc(g.title)+'</b><div class="muted">'+(g.phase==='lobby'?'Сбор бойцов':'Бой идёт')+' · '+g.fighters+' участников</div></div><button class="btn" data-siege-join="'+esc(g.id)+'">Войти</button></div>').join('')||'<div class="empty">Активных осад нет.</div>';
+  document.getElementById('siegeTargets').innerHTML=(data.targets||[]).map(x=>'<div class="card row"><div><b>'+esc(x.title)+'</b><div class="muted">Уровень '+x.level+' · '+num(x.score)+' славы · '+num(x.money)+' 🪙</div></div><button class="btn" '+(x.war_open?'data-siege-start="'+x.id+'"':'disabled')+'>'+(x.war_open?'Начать осаду':'Защита')+'</button></div>').join('')||'<div class="empty">Нет доступных крепостей. Проверь, что твой клан создан.</div>';
+ }catch(e){gameNotice(e.message)}
+}
+async function siegeAction(payload){
+ try{const result=await api('/api/game/action',payload);gameState=result.game;toast(result.message||'Готово');go('arena')}
+ catch(e){gameNotice(e.message)}
+}
+
 async function gameAct(payload){
  try{const result=await api('/api/game/action',payload);if(result.game)gameState=result.game;if(result.message)gameNotice(result.message);renderGame()}
  catch(e){gameNotice(e.message);loadGame()}
 }
 \nasync function act(payload){try{const result=await api('/api/action',payload);toast(result.message||'Готово!');await refresh()}catch(e){toast(e.message)}}
 document.addEventListener('click',e=>{
-const cell=e.target.closest('[data-cell-x]');if(cell){gameAct({action:'tap',x:Number(cell.dataset.cellX),y:Number(cell.dataset.cellY)});return}
+const siegeStart=e.target.closest('[data-siege-start]');if(siegeStart){siegeAction({action:'siege_start',clan_id:siegeStart.dataset.siegeStart});return}\nconst siegeJoin=e.target.closest('[data-siege-join]');if(siegeJoin){siegeAction({action:'siege_join',game_id:siegeJoin.dataset.siegeJoin});return}\nconst cell=e.target.closest('[data-cell-x]');if(cell){gameAct({action:'tap',x:Number(cell.dataset.cellX),y:Number(cell.dataset.cellY)});return}
 const nav=e.target.closest('[data-page]');if(nav){go(nav.dataset.page);return}
 const tile=e.target.closest('[data-go]');if(tile){go(tile.dataset.go);return}
 const buy=e.target.closest('[data-buy]');if(buy){act({action:'buy',item:buy.dataset.buy});return}
