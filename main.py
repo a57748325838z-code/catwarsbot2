@@ -2,6 +2,9 @@ import asyncio
 import heapq
 import itertools
 import html
+import hashlib
+import hmac
+import json
 import logging
 import math
 import os
@@ -11,6 +14,9 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import parse_qsl
+
+from aiohttp import web
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
@@ -27,6 +33,7 @@ from aiogram.types import (
     InputTextMessageContent,
     LinkPreviewOptions,
     Message,
+    WebAppInfo,
 )
 
 # ==============================================================================
@@ -35,6 +42,7 @@ from aiogram.types import (
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 DB_PATH = os.getenv("DB_PATH", "catwars.db")
+MINI_APP_URL = os.getenv("MINI_APP_URL", "https://catwarsbot2.onrender.com").strip()
 CHAT_URL = ""  # ссылка на игровой чат (необязательно), напр. https://t.me/xxx
 DEV_URL = ""   # ссылка на чат разработки (необязательно)
 SIEGE_LOBBY_SECONDS = 600   # сбор бойцов перед осадой
@@ -2786,6 +2794,7 @@ def get_pm_menu_kb(user: dict) -> InlineKeyboardMarkup:
     arena_cnt = sum(1 for f in arena.fighters.values() if not f.is_mob and not f.dead) if arena else 0
     arena_label = f"🔥{arena_cnt} 🏟 Арена" if arena_cnt else "🏟 Арена"
     return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎮 Открыть CatWars", web_app=WebAppInfo(url=MINI_APP_URL))],
         [
             InlineKeyboardButton(text="🏆 Рейтинги", callback_data="pm:rating:castle_score"),
             InlineKeyboardButton(text=f"{user['mask']} Персонаж", callback_data="pm:profile"),
@@ -5282,45 +5291,82 @@ async def cmd_tutorial(message: Message, bot: Bot):
 # ==============================================================================
 
 
-async def _health_handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+def _validate_webapp_init_data(init_data: str) -> Optional[dict]:
+    """Проверяет подпись Telegram Mini App initData перед доступом к игровому профилю."""
+    if not init_data or not BOT_TOKEN:
+        return None
     try:
-        await reader.readline()
-        while True:
-            line = await reader.readline()
-            if line in (b"\r\n", b"\n", b""):
-                break
-        body = b"CatWars bot is running"
-        writer.write(
-            b"HTTP/1.1 200 OK\r\n"
-            b"Content-Type: text/plain; charset=utf-8\r\n"
-            + f"Content-Length: {len(body)}\r\n".encode()
-            + b"Connection: close\r\n\r\n"
-            + body
-        )
-        await writer.drain()
-    except Exception:
-        pass
-    finally:
-        writer.close()
-        try:
-            await writer.wait_closed()
-        except Exception:
-            pass
+        pairs = dict(parse_qsl(init_data, keep_blank_values=True))
+        received_hash = pairs.pop("hash", "")
+        if not received_hash:
+            return None
+        check_string = "\n".join(f"{key}={value}" for key, value in sorted(pairs.items()))
+        secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+        calculated = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(calculated, received_hash):
+            return None
+        auth_date = int(pairs.get("auth_date", "0"))
+        if auth_date <= 0 or time.time() - auth_date > 86400:
+            return None
+        user_data = json.loads(pairs.get("user", "{}"))
+        return user_data if isinstance(user_data, dict) and user_data.get("id") else None
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+async def mini_app_index(request: web.Request) -> web.Response:
+    return web.FileResponse(os.path.join(os.path.dirname(__file__), "webapp", "index.html"))
+
+
+async def mini_app_me(request: web.Request) -> web.Response:
+    init_data = request.headers.get("Authorization", "")
+    if init_data.startswith("tma "):
+        init_data = init_data[4:]
+    telegram_user = _validate_webapp_init_data(init_data)
+    if not telegram_user:
+        return web.json_response({"ok": False, "error": "Откройте игру через Telegram"}, status=401)
+    user = db.ensure_user(
+        int(telegram_user["id"]),
+        str(telegram_user.get("first_name", "Игрок")) + ((" " + str(telegram_user.get("last_name", ""))).strip() if telegram_user.get("last_name") else ""),
+        telegram_user.get("username"),
+    )
+    clan = db.get_clan(user["clan_id"]) if user.get("clan_id") else None
+    return web.json_response({
+        "ok": True,
+        "player": {
+            "id": user["user_id"],
+            "name": user["name"],
+            "username": user.get("username"),
+            "mask": user.get("mask", "😼"),
+            "coins": user.get("coins", user.get("money", 0)),
+            "castle_score": user.get("castle_score", 0),
+            "hero_class": user.get("hero_class", "warrior"),
+            "clan": clan.get("title") if clan else None,
+            "clan_level": clan.get("level") if clan else None,
+        }
+    })
 
 
 async def main():
     if not BOT_TOKEN:
         raise RuntimeError("Установите BOT_TOKEN в переменных окружения Render.")
     port = int(os.getenv("PORT", "10000"))
-    health_server = await asyncio.start_server(_health_handler, "0.0.0.0", port)
-    logger.info("Health server listening on port %s", port)
+    app = web.Application()
+    app.router.add_get("/", mini_app_index)
+    app.router.add_get("/health", lambda request: web.Response(text="CatWars bot is running"))
+    app.router.add_get("/api/me", mini_app_me)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    logger.info("Mini App web server listening on port %s", port)
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
     global BOT_USERNAME
     BOT_USERNAME = (await bot.get_me()).username or ""
     dp.include_router(router)
     asyncio.create_task(tournament_scheduler(bot))
-    logger.info("CatWars Bot запущен!")
+    logger.info("CatWars Bot + Mini App запущены!")
     await dp.start_polling(bot)
 
 
