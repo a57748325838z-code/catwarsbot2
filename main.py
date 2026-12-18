@@ -5343,7 +5343,8 @@ async def mini_app_me(request: web.Request) -> web.Response:
             "hero_class": user.get("hero_class", "warrior"),
             "clan": clan.get("title") if clan else None,
             "clan_level": clan.get("level") if clan else None,
-        }
+        },
+        "bot_username": BOT_USERNAME,
     })
 
 
