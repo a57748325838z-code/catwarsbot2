@@ -5394,7 +5394,7 @@ async def mini_app_state(request: web.Request) -> web.Response:
         "hero_classes": [{"id": k, **v} for k, v in HERO_CLASSES.items()],
         "features": {"profile": True, "inventory": True, "store": True,
                      "craft": True, "leaderboard": True, "castle": bool(player["clan"]),
-                     "arena": False, "siege": False}
+                     "arena": True, "quest": True, "siege": False}
     })
 
 
