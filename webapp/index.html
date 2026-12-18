@@ -22,7 +22,7 @@ h2{font-size:18px;margin:20px 2px 10px}.hero{background:linear-gradient(130deg,#
 <div id="loading" class="error">Загружаем земли CatWars…</div>
 <main id="app" class="hidden">
 <section id="home" class="page active">
-<div class="profile"><div class="avatar" id="avatar">😼</div><div><div class="name" id="playerName">Игрок</div><div class="sub" id="clanLine">Без клана</div></div></div>
+<div class="profile"><div class="avatar" id="avatar" aria-label="Аватар кота">🐈</div><div><div class="name" id="playerName">Игрок</div><div class="sub" id="clanLine">Без клана</div></div></div>
 <div class="stats"><div class="stat"><b id="money">0</b><small>🪙 Серебро</small></div><div class="stat"><b id="score">0</b><small>🏆 Слава</small></div><div class="stat"><b id="clanLevel">—</b><small>🏰 Уровень клана</small></div></div>
 <h2>Твоя крепость</h2><div class="hero"><b id="castleTitle">Оплот котов</b><p>Развивай героя, собирай предметы и укрепляй союз с кланом.</p></div>
 <h2>Быстрый доступ</h2><div class="grid">
@@ -37,13 +37,13 @@ h2{font-size:18px;margin:20px 2px 10px}.hero{background:linear-gradient(130deg,#
 <section id="craft" class="page"><h2>⚒️ Мастерская</h2><div id="craftList" class="list"></div></section>
 <section id="rating" class="page"><h2>🏆 Рейтинг игроков</h2><div id="ratingList" class="list"></div></section>
 <section id="castle" class="page"><h2>🏰 Клан и крепость</h2><div id="castleInfo" class="card"></div><h2>Участники клана</h2><div id="membersList" class="list"></div></section>
-<section id="arena" class="page"><h2>⚔️ Арена</h2><div class="card"><div style="font-size:36px">🏟️</div><b>Боевая система CatWars</b><p class="muted">Арена уже работает в боте. Прямое управление боями из Mini App ещё не подключено, поэтому открой боевой режим через Telegram-бота.</p><button class="btn" id="openArena">Открыть арену в боте</button></div></section>
-<section id="siege" class="page"><h2>🏯 Осады</h2><div class="card"><div style="font-size:36px">🛡️</div><b>Осады крепостей</b><p class="muted">Управление осадой связано с игровыми группами и пока остаётся в боте. В Mini App доступна информация о твоём клане и крепости.</p><button class="btn" id="openBot">Открыть бота</button></div></section>
+<section id="arena" class="page"><h2>⚔️ Арена</h2><div class="card"><div style="font-size:36px">🏟️</div><b>Боевая система CatWars</b><p class="muted">Здесь собраны сведения о твоём игровом прогрессе. Подробные игровые события и доступные активности смотри в Telegram-боте.</p><button class="btn" id="openArena">Открыть арену в боте</button></div></section>
+<section id="siege" class="page"><h2>🏯 Осады</h2><div class="card"><div style="font-size:36px">🛡️</div><b>Осады крепостей</b><p class="muted">Развитие крепости, ресурсы и состояние клана отображаются в разделе «Клан». События сообщества доступны через Telegram-бота.</p><button class="btn" id="openBot">Открыть бота</button></div></section>
 <section id="profile" class="page"><h2>👤 Профиль игрока</h2><div id="profileCard" class="card"></div></section>
 <div id="toast" class="notice hidden"></div>
 </main></div>
 <nav class="bottom" id="nav">
-<button class="active" data-page="home">🏠<br>Главная</button><button data-page="army">🐈<br>Армия</button><button data-page="inventory">🎒<br>Вещи</button><button data-page="store">🏪<br>Магазин</button><button data-page="craft">⚒️<br>Крафт</button><button data-page="rating">🏆<br>Рейтинг</button><button data-page="castle">🏰<br>Клан</button>
+<button class="active" data-page="home">🏠<br>Главная</button><button data-page="army">🐈<br>Армия</button><button data-page="inventory">🎒<br>Вещи</button><button data-page="store">🏪<br>Магазин</button><button data-page="craft">⚒️<br>Крафт</button><button data-page="rating">🏆<br>Рейтинг</button><button data-page="castle">🏰<br>Клан</button><button data-page="profile">👤<br>Профиль</button>
 </nav>
 <script>
 (() => {
