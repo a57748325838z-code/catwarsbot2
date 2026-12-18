@@ -5458,6 +5458,102 @@ async def mini_app_action(request: web.Request) -> web.Response:
     return web.json_response({"ok": False, "error": "Неизвестное действие"}, status=400)
 
 
+# --- Игровой API Mini App: использует тот же BattleGame, что и Telegram-бот ---
+MINI_BOT: Optional[Bot] = None
+
+
+def _mini_find_game(uid: int):
+    key = str(uid)
+    for game in GAMES.values():
+        fighter = game.fighters.get(key)
+        if fighter and not fighter.dead and not game.finished:
+            return game, fighter
+    return None, None
+
+
+def _mini_game_payload(uid: int) -> dict:
+    game, fighter = _mini_find_game(uid)
+    if not game or not fighter:
+        arena = GAMES.get(ARENA_ID)
+        if arena and not arena.finished:
+            return {
+                "active": False, "arena_players": len(arena.humans()),
+                "arena_mobs": sum(1 for f in arena.fighters.values() if f.is_mob and not f.dead),
+                "available": ["arena", "quest"]
+            }
+        return {"active": False, "arena_players": 0, "arena_mobs": 0,
+                "available": ["arena", "quest"]}
+    rows = game.grid_text().splitlines()
+    mobs = [{"name": f.name, "x": f.x, "y": f.y, "hp": f.hp,
+             "max_hp": f.initial_hp, "type": f.mob_type}
+            for f in game.fighters.values() if f.is_mob and not f.dead]
+    return {
+        "active": True, "game_id": game.game_id, "mode": game.mode,
+        "title": game.title, "phase": game.phase, "grid": rows,
+        "width": game.width, "height": game.height,
+        "player": {"x": fighter.x, "y": fighter.y, "hp": fighter.hp,
+                   "max_hp": fighter.initial_hp, "dead": fighter.dead,
+                   "name": fighter.name, "class": fighter.hero_class,
+                   "can_block": fighter.can_block, "kills": fighter.kills},
+        "mobs": mobs, "logs": game.logs[-6:],
+        "arena_players": len(game.humans()) if game.mode == "arena" else 0
+    }
+
+
+async def mini_app_game(request: web.Request) -> web.Response:
+    uid = int(request["telegram_user"]["id"])
+    return web.json_response({"ok": True, "game": _mini_game_payload(uid)})
+
+
+async def mini_app_game_action(request: web.Request) -> web.Response:
+    uid = int(request["telegram_user"]["id"])
+    if MINI_BOT is None:
+        return web.json_response({"ok": False, "error": "Игровой сервер ещё запускается"}, status=503)
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "Некорректный запрос"}, status=400)
+    action = str(body.get("action", ""))
+    user = db.get_user(uid)
+    if not user:
+        return web.json_response({"ok": False, "error": "Профиль не найден"}, status=404)
+    if action in ("arena_join", "quest_start"):
+        game, fighter = _mini_find_game(uid)
+        if fighter:
+            return web.json_response({"ok": False, "error": "Сначала заверши текущий бой или выйди из него."}, status=409)
+        if action == "arena_join":
+            message = await join_arena(MINI_BOT, user)
+        else:
+            await start_quest(MINI_BOT, user)
+            message = "📜 Квест начался!"
+        return web.json_response({"ok": True, "message": message,
+                                  "game": _mini_game_payload(uid)})
+    game, fighter = _mini_find_game(uid)
+    if not game or not fighter:
+        return web.json_response({"ok": False, "error": "Ты сейчас не участвуешь в бою."}, status=409)
+    if action == "tap":
+        try:
+            x, y = int(body.get("x")), int(body.get("y"))
+        except (TypeError, ValueError):
+            return web.json_response({"ok": False, "error": "Некорректная клетка"}, status=400)
+        if x < 0 or y < 0 or x >= game.width or y >= game.height:
+            return web.json_response({"ok": False, "error": "Клетка вне карты"}, status=400)
+        message = await game.handle_tap(fighter, x, y)
+        return web.json_response({"ok": True, "message": message,
+                                  "game": _mini_game_payload(uid)})
+    if action == "leave":
+        game.fighters.pop(str(uid), None)
+        game.add_log(f"🏁 {fighter.short_name} покидает бой.")
+        if game.mode == "quest":
+            game.stop()
+            GAMES.pop(game.game_id, None)
+        elif game.mode in ("attack", "clash", "dungeon", "duel"):
+            await game.on_player_left()
+        return web.json_response({"ok": True, "message": "Ты покинул бой.",
+                                  "game": _mini_game_payload(uid)})
+    return web.json_response({"ok": False, "error": "Неизвестное действие"}, status=400)
+
+
 @web.middleware
 async def mini_app_auth_middleware(request: web.Request, handler):
     if request.path.startswith("/api/"):
@@ -5480,12 +5576,16 @@ async def main():
     app.router.add_get("/api/me", mini_app_me)
     app.router.add_get("/api/state", mini_app_state)
     app.router.add_post("/api/action", mini_app_action)
+    app.router.add_get("/api/game", mini_app_game)
+    app.router.add_post("/api/game/action", mini_app_game_action)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", port)
     await site.start()
     logger.info("Mini App web server listening on port %s", port)
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    global MINI_BOT
+    MINI_BOT = bot
     dp = Dispatcher()
     global BOT_USERNAME
     BOT_USERNAME = (await bot.get_me()).username or ""
