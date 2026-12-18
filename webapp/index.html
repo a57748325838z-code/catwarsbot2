@@ -96,13 +96,16 @@ async function gameAct(payload){
 }
 \nasync function act(payload){try{const result=await api('/api/action',payload);toast(result.message||'Готово!');await refresh()}catch(e){toast(e.message)}}
 document.addEventListener('click',e=>{
-const cell=e.target.closest('[data-cell-x]');if(cell){gameAct({action:'tap',x:Number(cell.dataset.cellX),y:Number(cell.dataset.cellY)});return}\nconst nav=e.target.closest('[data-page]');if(nav){go(nav.dataset.page);return}
+const cell=e.target.closest('[data-cell-x]');if(cell){gameAct({action:'tap',x:Number(cell.dataset.cellX),y:Number(cell.dataset.cellY)});return}
+const nav=e.target.closest('[data-page]');if(nav){go(nav.dataset.page);return}
 const tile=e.target.closest('[data-go]');if(tile){go(tile.dataset.go);return}
 const buy=e.target.closest('[data-buy]');if(buy){act({action:'buy',item:buy.dataset.buy});return}
 const craft=e.target.closest('[data-craft]');if(craft){act({action:'craft',item:craft.dataset.craft});return}
 const cls=e.target.closest('[data-class]');if(cls){act({action:'class',hero_class:cls.dataset.class});return}
 });
-document.getElementById('joinArena').onclick=()=>gameAct({action:'arena_join'});\ndocument.getElementById('startQuest').onclick=()=>gameAct({action:'quest_start'});\ndocument.getElementById('leaveGame').onclick=()=>gameAct({action:'leave'});
+document.getElementById('joinArena').onclick=()=>gameAct({action:'arena_join'});
+document.getElementById('startQuest').onclick=()=>gameAct({action:'quest_start'});
+document.getElementById('leaveGame').onclick=()=>gameAct({action:'leave'});
 document.getElementById('openBot').onclick=()=>openBot('');
 function openBot(start){if(botUsername){const url='https://t.me/'+botUsername+(start?'?start='+start:'');tg?.openTelegramLink?.(url)}else toast('Открой чат с CatWars через список чатов Telegram')}
 async function boot(){if(!tg?.initData){loading.textContent='Открой CatWars через кнопку в Telegram-боте.';return}
