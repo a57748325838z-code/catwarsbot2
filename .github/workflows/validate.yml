@@ -27,10 +27,10 @@ jobs:
           import re
           from pathlib import Path
           html = Path("webapp/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script(?:\\s[^>]*)?>(.*?)</script>", html, re.S | re.I)
+          scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S | re.I)
           inline = [s for s in scripts if s.strip()]
           if not inline:
               raise SystemExit("No inline Mini App script found")
-          Path("/tmp/catwars-miniapp.js").write_text("\\n".join(inline), encoding="utf-8")
+          Path("/tmp/catwars-miniapp.js").write_text("\n".join(inline), encoding="utf-8")
           PY
           node --check /tmp/catwars-miniapp.js
