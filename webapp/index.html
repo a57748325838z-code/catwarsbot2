@@ -1,82 +1,91 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="theme-color" content="#10151b">
-  <title>CatWars</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    :root{color-scheme:dark;--bg:#10151b;--panel:#1a222c;--panel2:#222d39;--gold:#f2bd55;--muted:#9ba9b8;--green:#76c893;--line:#344252}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#263746 0,#10151b 58%);color:#f5f7fa;font-family:system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 16px calc(88px + env(safe-area-inset-bottom))}
-    .wrap{max-width:620px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;padding:18px 2px 20px}.brand{font-weight:900;font-size:25px;letter-spacing:.5px}.brand span{color:var(--gold)}.eyebrow{font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase}
-    .profile{background:linear-gradient(135deg,#26394a,#1a242e);border:1px solid #405367;border-radius:22px;padding:18px;display:flex;gap:14px;align-items:center;box-shadow:0 12px 35px #0005}.avatar{width:62px;height:62px;border-radius:18px;background:#34495b;display:grid;place-items:center;font-size:34px}.name{font-size:19px;font-weight:800}.sub{color:var(--muted);font-size:13px;margin-top:3px}
-    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0 20px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:12px 8px;text-align:center}.stat b{display:block;font-size:19px;color:var(--gold)}.stat small{color:var(--muted);font-size:11px}
-    .section-title{font-size:18px;font-weight:800;margin:20px 2px 11px}.hero{background:linear-gradient(145deg,#344d3d,#1c3028);border:1px solid #496d53;border-radius:22px;padding:18px;min-height:150px;position:relative;overflow:hidden}.hero:after{content:"🏰";font-size:88px;position:absolute;right:12px;bottom:2px;opacity:.85}.hero h2{margin:0 0 6px;font-size:21px}.hero p{margin:0;color:#d0dfd4;font-size:13px;max-width:65%;line-height:1.45}
-    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.tile{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:15px;text-align:left;color:inherit;min-height:112px}.tile .emoji{font-size:28px}.tile b{display:block;margin-top:8px;font-size:15px}.tile small{color:var(--muted);font-size:12px}.tile:active{transform:scale(.98)}
-    .notice{margin-top:16px;background:#282c30;border:1px solid #5b5140;color:#e8d5ad;border-radius:14px;padding:12px;font-size:12px;line-height:1.5}.bottom{position:fixed;bottom:0;left:0;right:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#111820ee;backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;justify-content:center;gap:10px}.bottom button{border:0;border-radius:13px;background:var(--panel2);color:white;padding:11px 18px;font-weight:700}.bottom button.active{background:var(--gold);color:#20180a}.error{margin:40px auto;text-align:center;color:#ffb4a9;line-height:1.5}.hidden{display:none}
-  </style>
-</head>
-<body>
-<div class="wrap">
-  <header class="top"><div><div class="eyebrow">Мир котов · сезон I</div><div class="brand">🐾 CAT<span>WARS</span></div></div><div class="eyebrow">BETA</div></header>
-  <main id="content" class="hidden">
-    <section class="profile"><div class="avatar" id="avatar">😼</div><div><div class="name" id="playerName">Игрок</div><div class="sub" id="playerClan">Без клана · начинающий воин</div></div></section>
-    <section class="stats">
-      <div class="stat"><b id="coins">0</b><small>🪙 Монеты</small></div>
-      <div class="stat"><b id="score">0</b><small>🏆 Слава</small></div>
-      <div class="stat"><b id="level">1</b><small>🛡 Уровень клана</small></div>
-    </section>
-    <div class="section-title">Твоя крепость</div>
-    <section class="hero"><h2>Оплот котов</h2><p>Укрепляй стены, собирай союзников и готовься защищать свои земли.</p></section>
-    <div class="section-title">Мир CatWars</div>
-    <section class="grid">
-      <button class="tile" data-feature="arena"><span class="emoji">⚔️</span><b>Арена</b><small>Сражения и дуэли</small></button>
-      <button class="tile" data-feature="siege"><span class="emoji">🏰</span><b>Осады</b><small>Битвы за крепости</small></button>
-      <button class="tile" data-feature="army"><span class="emoji">🐈</span><b>Моя армия</b><small>Герои и отряды</small></button>
-      <button class="tile" data-feature="inventory"><span class="emoji">🎒</span><b>Инвентарь</b><small>Предметы и ресурсы</small></button>
-    </section>
-    <div class="notice" id="notice">Это первая версия Mini App. Игровые режимы и действия постепенно переносим из бота в удобный графический интерфейс. Твой существующий игровой профиль уже подключён.</div>
-  </main>
-  <div id="loading" class="error">Загружаем земли CatWars…</div>
-</div>
-<nav class="bottom"><button class="active" data-tab="home">🏠 Главная</button><button data-tab="profile">👤 Профиль</button><button data-tab="bot">🤖 Бот</button></nav>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#10151b"><title>CatWars</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#10151b;--panel:#1b2530;--panel2:#263442;--line:#354657;--gold:#f3c15d;--muted:#a5b1bf;--green:#80d49b;--red:#ff8c83}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#344b5c 0,#10151b 58%);color:#f5f7fa;font-family:system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 14px calc(88px + env(safe-area-inset-bottom))}
+.wrap{max-width:680px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:17px 3px}.brand{font-size:24px;font-weight:950;letter-spacing:1px}.brand span{color:var(--gold)}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase}
+.profile{display:flex;gap:13px;align-items:center;background:linear-gradient(130deg,#2c4050,#1b2631);border:1px solid #465d70;border-radius:20px;padding:15px}.avatar{width:58px;height:58px;display:grid;place-items:center;background:#40576a;border-radius:17px;font-size:32px}.name{font-size:18px;font-weight:850}.sub{font-size:12px;color:var(--muted);margin-top:3px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 6px;text-align:center}.stat b{display:block;color:var(--gold);font-size:18px}.stat small{color:var(--muted);font-size:10px}
+h2{font-size:18px;margin:20px 2px 10px}.hero{background:linear-gradient(130deg,#294b3b,#1b3029);border:1px solid #456b52;border-radius:19px;padding:17px;position:relative;overflow:hidden}.hero:after{content:"🏰";position:absolute;right:13px;bottom:2px;font-size:70px;opacity:.8}.hero p{margin:5px 0;color:#d1e1d4;font-size:12px;max-width:65%;line-height:1.45}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.tile,.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:13px;color:inherit}.tile{min-height:96px;text-align:left}.tile .emoji{font-size:26px}.tile b{display:block;margin-top:6px}.tile small,.muted{color:var(--muted);font-size:11px}
+.page{display:none}.page.active{display:block}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.item{display:flex;align-items:center;gap:10px}.item .big{font-size:26px;width:36px;text-align:center}.item b{display:block}.item small{font-size:11px;color:var(--muted)}
+.btn{border:0;border-radius:12px;padding:10px 12px;background:var(--gold);color:#241b0b;font-weight:850;font-size:12px}.btn.secondary{background:var(--panel2);color:#fff;border:1px solid var(--line)}.btn:disabled{opacity:.4}.list{display:grid;gap:8px}.notice{padding:12px;border:1px solid #5b523e;background:#292b2c;border-radius:13px;color:#e8d9b8;font-size:12px;line-height:1.5;margin:12px 0}
+.bottom{position:fixed;bottom:0;left:0;right:0;display:flex;gap:5px;overflow-x:auto;padding:9px 8px calc(9px + env(safe-area-inset-bottom));background:#111820f2;border-top:1px solid var(--line);backdrop-filter:blur(16px)}.bottom button{flex:1;min-width:58px;border:0;border-radius:12px;padding:9px 5px;background:transparent;color:var(--muted);font-size:10px;font-weight:750}.bottom button.active{background:var(--gold);color:#241b0b}
+.castle{white-space:pre-wrap;text-align:center;font-size:22px;line-height:1.45;background:#142019;border-radius:14px;padding:14px}.empty{text-align:center;padding:25px;color:var(--muted)}.error{padding:40px 10px;text-align:center;color:#ffb4a9}.hidden{display:none!important}
+</style></head>
+<body><div class="wrap">
+<header class="top"><div><div class="eyebrow">Мир котов · сезон I</div><div class="brand">🐾 CAT<span>WARS</span></div></div><div class="eyebrow">MINI APP</div></header>
+<div id="loading" class="error">Загружаем земли CatWars…</div>
+<main id="app" class="hidden">
+<section id="home" class="page active">
+<div class="profile"><div class="avatar" id="avatar">😼</div><div><div class="name" id="playerName">Игрок</div><div class="sub" id="clanLine">Без клана</div></div></div>
+<div class="stats"><div class="stat"><b id="money">0</b><small>🪙 Серебро</small></div><div class="stat"><b id="score">0</b><small>🏆 Слава</small></div><div class="stat"><b id="clanLevel">—</b><small>🏰 Уровень клана</small></div></div>
+<h2>Твоя крепость</h2><div class="hero"><b id="castleTitle">Оплот котов</b><p>Развивай героя, собирай предметы и укрепляй союз с кланом.</p></div>
+<h2>Быстрый доступ</h2><div class="grid">
+<button class="tile" data-go="arena"><span class="emoji">⚔️</span><b>Арена</b><small>Перейти к сражениям</small></button>
+<button class="tile" data-go="siege"><span class="emoji">🏯</span><b>Осады</b><small>Битвы за крепости</small></button>
+<button class="tile" data-go="army"><span class="emoji">🐈</span><b>Моя армия</b><small>Класс героя</small></button>
+<button class="tile" data-go="inventory"><span class="emoji">🎒</span><b>Инвентарь</b><small>Твои предметы</small></button>
+</div></section>
+<section id="army" class="page"><h2>🐈 Моя армия</h2><div class="card"><div class="row"><div><b>Класс героя</b><div class="muted">Выбери стиль своего бойца</div></div><span id="classEmoji" style="font-size:30px">🗡️</span></div><div id="classes" class="list" style="margin-top:14px"></div></div><div class="notice">Изменение класса сохраняется в общем профиле CatWars.</div></section>
+<section id="inventory" class="page"><h2>🎒 Инвентарь</h2><div id="inventoryList" class="list"></div></section>
+<section id="store" class="page"><h2>🏪 Магазин</h2><div class="muted" style="margin:0 2px 12px">Покупки списывают серебро из твоего игрового профиля.</div><div id="storeList" class="list"></div></section>
+<section id="craft" class="page"><h2>⚒️ Мастерская</h2><div id="craftList" class="list"></div></section>
+<section id="rating" class="page"><h2>🏆 Рейтинг игроков</h2><div id="ratingList" class="list"></div></section>
+<section id="castle" class="page"><h2>🏰 Клан и крепость</h2><div id="castleInfo" class="card"></div><h2>Участники клана</h2><div id="membersList" class="list"></div></section>
+<section id="arena" class="page"><h2>⚔️ Арена</h2><div class="card"><div style="font-size:36px">🏟️</div><b>Боевая система CatWars</b><p class="muted">Арена уже работает в боте. Прямое управление боями из Mini App ещё не подключено, поэтому открой боевой режим через Telegram-бота.</p><button class="btn" id="openArena">Открыть арену в боте</button></div></section>
+<section id="siege" class="page"><h2>🏯 Осады</h2><div class="card"><div style="font-size:36px">🛡️</div><b>Осады крепостей</b><p class="muted">Управление осадой связано с игровыми группами и пока остаётся в боте. В Mini App доступна информация о твоём клане и крепости.</p><button class="btn" id="openBot">Открыть бота</button></div></section>
+<section id="profile" class="page"><h2>👤 Профиль игрока</h2><div id="profileCard" class="card"></div></section>
+<div id="toast" class="notice hidden"></div>
+</main></div>
+<nav class="bottom" id="nav">
+<button class="active" data-page="home">🏠<br>Главная</button><button data-page="army">🐈<br>Армия</button><button data-page="inventory">🎒<br>Вещи</button><button data-page="store">🏪<br>Магазин</button><button data-page="craft">⚒️<br>Крафт</button><button data-page="rating">🏆<br>Рейтинг</button><button data-page="castle">🏰<br>Клан</button>
+</nav>
 <script>
 (() => {
-  const tg = window.Telegram?.WebApp;
-  const loading = document.getElementById('loading');
-  const content = document.getElementById('content');
-  if (tg) { tg.ready(); tg.expand(); tg.setHeaderColor('#10151b'); tg.setBackgroundColor('#10151b'); }
-  const showError = (message) => { loading.textContent = message; loading.classList.remove('hidden'); };
-  async function boot() {
-    if (!tg || !tg.initData) { showError('Открой CatWars через кнопку в Telegram-боте, чтобы войти в свой игровой аккаунт.'); return; }
-    try {
-      const response = await fetch('/api/me', {headers:{Authorization:'tma '+tg.initData}});
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Не удалось загрузить профиль');
-      const p = data.player;
-      document.getElementById('avatar').textContent = p.mask || '😼';
-      document.getElementById('playerName').textContent = p.name || 'Игрок';
-      document.getElementById('playerClan').textContent = p.clan ? '🏰 '+p.clan : 'Без клана · начинающий воин';
-      document.getElementById('coins').textContent = Number(p.coins || 0).toLocaleString('ru-RU');
-      document.getElementById('score').textContent = Number(p.castle_score || 0).toLocaleString('ru-RU');
-      document.getElementById('level').textContent = p.clan_level || '—';
-      loading.classList.add('hidden'); content.classList.remove('hidden');
-    } catch (e) { showError(e.message || 'Ошибка соединения с CatWars'); }
-  }
-  document.querySelectorAll('[data-feature]').forEach(btn => btn.addEventListener('click', () => {
-    const labels={arena:'Арена',siege:'Осады',army:'Моя армия',inventory:'Инвентарь'};
-    const label=labels[btn.dataset.feature];
-    tg?.HapticFeedback?.selectionChanged();
-    tg?.showAlert?.(label+': этот раздел появится в следующих обновлениях Mini App. Пока игровой режим доступен через меню бота.');
-  }));
-  document.querySelectorAll('[data-tab]').forEach(btn => btn.addEventListener('click', () => {
-    if(btn.dataset.tab==='bot') tg?.close();
-    else if(btn.dataset.tab==='profile') tg?.showAlert?.('Профиль игрока подключён. Расширенная карточка появится в следующем обновлении.');
-    else { content.scrollIntoView({behavior:'smooth'}); }
-  }));
-  boot();
+const tg=window.Telegram?.WebApp, loading=document.getElementById('loading'), app=document.getElementById('app');
+if(tg){tg.ready();tg.expand();tg.setHeaderColor('#10151b');tg.setBackgroundColor('#10151b')}
+let state=null,botUsername='';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=n=>Number(n||0).toLocaleString('ru-RU');
+function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.remove('hidden');setTimeout(()=>el.classList.add('hidden'),2600)}
+async function api(path,body){const res=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'tma '+tg.initData,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});const data=await res.json();if(!res.ok||!data.ok)throw new Error(data.error||'Ошибка запроса');return data}
+async function refresh(){state=await api('/api/state');render()}
+function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===page));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));tg?.HapticFeedback?.selectionChanged();window.scrollTo({top:0,behavior:'smooth'})}
+function render(){
+const p=state.player;
+document.getElementById('avatar').textContent=p.mask||'😼';document.getElementById('playerName').textContent=p.name||'Игрок';
+document.getElementById('clanLine').textContent=p.clan?'🏰 '+p.clan:'Без клана · странник';
+document.getElementById('money').textContent=num(p.money);document.getElementById('score').textContent=num(p.castle_score);document.getElementById('clanLevel').textContent=p.clan_level||'—';
+document.getElementById('castleTitle').textContent=p.clan||'Твоя крепость ждёт клана';
+document.getElementById('inventoryList').innerHTML=state.inventory.length?state.inventory.map(x=>'<div class="card row"><div class="item"><span class="big">'+x.emoji+'</span><div><b>'+esc(x.title)+'</b><small>'+esc(x.about)+'</small></div></div><b>×'+num(x.qty)+'</b></div>').join(''):'<div class="empty">Пока нет предметов. Загляни в магазин 🏪</div>';
+document.getElementById('storeList').innerHTML=state.store.map(x=>'<div class="card row"><div class="item"><span class="big">'+x.emoji+'</span><div><b>'+esc(x.title)+'</b><small>В наличии: '+num(x.qty)+'</small></div></div><button class="btn" data-buy="'+x.name+'">'+num(x.price)+' 🪙</button></div>').join('');
+document.getElementById('craftList').innerHTML=state.recipes.map(x=>'<div class="card"><div class="row"><div class="item"><span class="big">'+x.emoji+'</span><div><b>'+esc(x.title)+'</b><small>Результат: ×'+x.amount+'</small></div></div><button class="btn secondary" data-craft="'+x.name+'">Создать</button></div><div class="muted" style="margin-top:10px">Нужно: '+x.ingredients.map(y=>y.emoji+' '+esc(y.title)+' ×'+y.qty).join(' · ')+'</div></div>').join('');
+document.getElementById('ratingList').innerHTML=state.leaderboard.map((x,i)=>'<div class="card row"><div class="item"><b style="width:24px;color:var(--gold)">#'+(i+1)+'</b><span class="big">'+(x.mask||'😼')+'</span><b>'+esc(x.name)+'</b></div><b>'+num(x.score)+' 🏆</b></div>').join('')||'<div class="empty">Рейтинг пока пуст.</div>';
+document.getElementById('classes').innerHTML=state.hero_classes.map(x=>'<div class="card row"><div class="item"><span class="big">'+x.emoji+'</span><div><b>'+esc(x.title)+'</b><small>'+x.hp+' ❤️ · '+(x.shield?'Есть щит':'Без щита')+'</small></div></div><button class="btn '+(p.hero_class===x.id?'secondary':'')+'" data-class="'+x.id+'">'+(p.hero_class===x.id?'Выбран':'Выбрать')+'</button></div>').join('');
+document.getElementById('classEmoji').textContent=(state.hero_classes.find(x=>x.id===p.hero_class)||{}).emoji||'🗡️';
+document.getElementById('castleInfo').innerHTML=p.clan?'<b>'+esc(p.clan)+'</b><p class="muted">Уровень: '+p.clan_level+' · Казна: '+num(p.clan_money)+' 🪙 · Свитки: '+num(p.clan_scroll)+' 📜</p><div class="castle">'+esc(p.castle||'🏰')+'</div>':'Ты пока не состоишь в клане. Вступи в клан через бота, чтобы открыть управление крепостью.';
+document.getElementById('membersList').innerHTML=state.clan_members.map(x=>'<div class="card row"><span>'+x.mask+' '+esc(x.name)+'</span><b>'+num(x.score)+' 🏆</b></div>').join('')||'<div class="empty">Нет участников для отображения.</div>';
+document.getElementById('profileCard').innerHTML='<div class="item"><span class="big">'+(p.mask||'😼')+'</span><div><b>'+esc(p.name)+'</b><small>ID: '+p.id+'</small></div></div><p>Серебро: <b>'+num(p.money)+' 🪙</b></p><p>Слава: <b>'+num(p.castle_score)+' 🏆</b></p><p>Класс: <b>'+esc((state.hero_classes.find(x=>x.id===p.hero_class)||{}).title||'Воин')+'</b></p><p>Клан: <b>'+esc(p.clan||'Нет')+'</b></p>';
+}
+async function act(payload){try{const result=await api('/api/action',payload);toast(result.message||'Готово!');await refresh()}catch(e){toast(e.message)}}
+document.addEventListener('click',e=>{
+const nav=e.target.closest('[data-page]');if(nav){go(nav.dataset.page);return}
+const tile=e.target.closest('[data-go]');if(tile){go(tile.dataset.go);return}
+const buy=e.target.closest('[data-buy]');if(buy){act({action:'buy',item:buy.dataset.buy});return}
+const craft=e.target.closest('[data-craft]');if(craft){act({action:'craft',item:craft.dataset.craft});return}
+const cls=e.target.closest('[data-class]');if(cls){act({action:'class',hero_class:cls.dataset.class});return}
+});
+document.getElementById('openArena').onclick=()=>openBot('arena');
+document.getElementById('openBot').onclick=()=>openBot('');
+function openBot(start){if(botUsername){const url='https://t.me/'+botUsername+(start?'?start='+start:'');tg?.openTelegramLink?.(url)}else toast('Открой чат с CatWars через список чатов Telegram')}
+async function boot(){if(!tg?.initData){loading.textContent='Открой CatWars через кнопку в Telegram-боте.';return}
+try{const me=await api('/api/me');botUsername=me.bot_username||'';await refresh();loading.classList.add('hidden');app.classList.remove('hidden')}
+catch(e){loading.textContent=e.message||'Не удалось подключиться к CatWars'}}
+boot();
 })();
-</script>
-</body>
-</html>
+</script></body></html>
