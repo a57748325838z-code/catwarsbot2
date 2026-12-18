@@ -5347,14 +5347,138 @@ async def mini_app_me(request: web.Request) -> web.Response:
     })
 
 
+def _mini_player_payload(user: dict) -> dict:
+    clan = db.get_clan(user["clan_id"]) if user.get("clan_id") else None
+    return {"id": user["user_id"], "name": user["name"], "username": user.get("username"),
+            "mask": user.get("mask", "😼"), "money": int(user.get("money", 0) or 0),
+            "castle_score": int(user.get("castle_score", 0) or 0),
+            "hero_class": user.get("hero_class", "warrior"),
+            "clan": clan.get("title") if clan else None,
+            "clan_level": clan.get("level") if clan else None,
+            "clan_money": clan.get("money", 0) if clan else 0,
+            "clan_scroll": clan.get("scroll", 0) if clan else 0,
+            "castle": clan.get("castle", DEFAULT_CASTLE) if clan else None}
+
+
+def _mini_recipes() -> list:
+    return [{"name": c["name"], "title": ITEMS_BOOK[c["name"]]["title"],
+             "emoji": ITEMS_BOOK[c["name"]]["emoji"], "amount": c["amount"],
+             "ingredients": [{"name": k, "title": ITEMS_BOOK[k]["title"],
+                              "emoji": ITEMS_BOOK[k]["emoji"], "qty": n}
+                             for k, n in c["ingredients"]]} for c in CRAFT_BOOK]
+
+
+async def mini_app_state(request: web.Request) -> web.Response:
+    telegram_user = request["telegram_user"]
+    uid = int(telegram_user["id"])
+    user = db.get_user(uid) or db.ensure_user(
+        uid, str(telegram_user.get("first_name", "Игрок")), telegram_user.get("username"))
+    player = _mini_player_payload(user)
+    inventory = db.get_inventory(uid)
+    inv = [{"name": k, "title": ITEMS_BOOK.get(k, {}).get("title", k),
+            "emoji": ITEMS_BOOK.get(k, {}).get("emoji", "📦"), "qty": n,
+            "about": ITEM_ABOUT.get(k, "Предмет из инвентаря CatWars.")}
+           for k, n in inventory.items()]
+    store = [{"name": k, "title": ITEMS_BOOK[k]["title"], "emoji": ITEMS_BOOK[k]["emoji"],
+              "price": price, "qty": inventory.get(k, 0)} for k, price in STORE_SHOWCASE]
+    members = db.get_clan_members(user["clan_id"]) if user.get("clan_id") else []
+    top = db.top_users("castle_score", 10, 0)
+    return web.json_response({
+        "ok": True, "player": player, "inventory": inv, "store": store,
+        "recipes": _mini_recipes(),
+        "leaderboard": [{"name": p["name"], "mask": p.get("mask", "😼"),
+                         "score": p.get("castle_score", 0)} for p in top],
+        "clan_members": [{"name": p["name"], "mask": p.get("mask", "😼"),
+                          "score": p.get("castle_score", 0)} for p in members[:20]],
+        "hero_classes": [{"id": k, **v} for k, v in HERO_CLASSES.items()],
+        "features": {"profile": True, "inventory": True, "store": True,
+                     "craft": True, "leaderboard": True, "castle": bool(player["clan"]),
+                     "arena": False, "siege": False}
+    })
+
+
+async def mini_app_action(request: web.Request) -> web.Response:
+    uid = int(request["telegram_user"]["id"])
+    try:
+        body = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "Некорректный запрос"}, status=400)
+    user = db.get_user(uid)
+    if not user:
+        return web.json_response({"ok": False, "error": "Профиль не найден"}, status=404)
+    action = str(body.get("action", ""))
+    if action == "buy":
+        key = str(body.get("item", ""))
+        price = dict(STORE_SHOWCASE).get(key)
+        if price is None:
+            return web.json_response({"ok": False, "error": "Такого товара нет"}, status=400)
+        db.conn.execute("BEGIN IMMEDIATE")
+        try:
+            row = db.conn.execute("SELECT money FROM users WHERE user_id=?", (uid,)).fetchone()
+            if not row or int(row["money"] or 0) < price:
+                db.conn.rollback()
+                return web.json_response({"ok": False, "error": "Недостаточно серебра"}, status=400)
+            db.conn.execute("UPDATE users SET money=money-? WHERE user_id=?", (price, uid))
+            db.conn.execute("INSERT INTO inventory(user_id,item,qty) VALUES(?,?,1) "
+                            "ON CONFLICT(user_id,item) DO UPDATE SET qty=qty+1", (uid, key))
+            db.conn.commit()
+        except Exception:
+            db.conn.rollback()
+            raise
+        return web.json_response({"ok": True, "message": f"Куплено: {ITEMS_BOOK[key]['emoji']} {ITEMS_BOOK[key]['title']}"})
+    if action == "craft":
+        key = str(body.get("item", ""))
+        recipe = next((c for c in CRAFT_BOOK if c["name"] == key), None)
+        if not recipe:
+            return web.json_response({"ok": False, "error": "Рецепт не найден"}, status=400)
+        db.conn.execute("BEGIN IMMEDIATE")
+        try:
+            inv = {x["item"]: x["qty"] for x in db.conn.execute(
+                "SELECT item,qty FROM inventory WHERE user_id=?", (uid,)).fetchall()}
+            if not all(inv.get(k, 0) >= n for k, n in recipe["ingredients"]):
+                db.conn.rollback()
+                return web.json_response({"ok": False, "error": "Не хватает материалов"}, status=400)
+            for k, n in recipe["ingredients"]:
+                db.conn.execute("UPDATE inventory SET qty=qty-? WHERE user_id=? AND item=?", (n, uid, k))
+            db.conn.execute("INSERT INTO inventory(user_id,item,qty) VALUES(?,?,?) "
+                            "ON CONFLICT(user_id,item) DO UPDATE SET qty=qty+excluded.qty",
+                            (uid, key, recipe["amount"]))
+            db.conn.commit()
+        except Exception:
+            db.conn.rollback()
+            raise
+        return web.json_response({"ok": True, "message": f"Создано: {ITEMS_BOOK[key]['emoji']} {ITEMS_BOOK[key]['title']}"})
+    if action == "class":
+        key = str(body.get("hero_class", ""))
+        if key not in HERO_CLASSES:
+            return web.json_response({"ok": False, "error": "Неизвестный класс"}, status=400)
+        db.update_user(uid, hero_class=key)
+        return web.json_response({"ok": True, "message": f"Выбран класс: {HERO_CLASSES[key]['title']}"})
+    return web.json_response({"ok": False, "error": "Неизвестное действие"}, status=400)
+
+
+@web.middleware
+async def mini_app_auth_middleware(request: web.Request, handler):
+    if request.path.startswith("/api/"):
+        auth = request.headers.get("Authorization", "")
+        init_data = auth[4:] if auth.startswith("tma ") else ""
+        telegram_user = _validate_webapp_init_data(init_data)
+        if not telegram_user:
+            return web.json_response({"ok": False, "error": "Откройте игру через Telegram"}, status=401)
+        request["telegram_user"] = telegram_user
+    return await handler(request)
+
+
 async def main():
     if not BOT_TOKEN:
         raise RuntimeError("Установите BOT_TOKEN в переменных окружения Render.")
     port = int(os.getenv("PORT", "10000"))
-    app = web.Application()
+    app = web.Application(middlewares=[mini_app_auth_middleware])
     app.router.add_get("/", mini_app_index)
     app.router.add_get("/health", lambda request: web.Response(text="CatWars bot is running"))
     app.router.add_get("/api/me", mini_app_me)
+    app.router.add_get("/api/state", mini_app_state)
+    app.router.add_post("/api/action", mini_app_action)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", port)
