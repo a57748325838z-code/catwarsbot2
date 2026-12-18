@@ -125,7 +125,8 @@ const craft=e.target.closest('[data-craft]');if(craft){act({action:'craft',item:
 const cls=e.target.closest('[data-class]');if(cls){act({action:'class',hero_class:cls.dataset.class});return}
 });
 document.getElementById('joinArena').onclick=()=>gameAct({action:'arena_join'});
-document.getElementById('startQuest').onclick=()=>gameAct({action:'quest_start'});\ndocument.getElementById('startDungeon').onclick=()=>gameAct({action:'dungeon_start'});
+document.getElementById('startQuest').onclick=()=>gameAct({action:'quest_start'});
+document.getElementById('startDungeon').onclick=()=>gameAct({action:'dungeon_start'});
 document.getElementById('leaveGame').onclick=()=>gameAct({action:'leave'});
 document.getElementById('openBot').onclick=()=>openBot('');
 function openBot(start){if(botUsername){const url='https://t.me/'+botUsername+(start?'?start='+start:'');tg?.openTelegramLink?.(url)}else toast('Открой чат с CatWars через список чатов Telegram')}
