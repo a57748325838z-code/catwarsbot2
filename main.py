@@ -5500,6 +5500,36 @@ def _mini_game_payload(uid: int) -> dict:
     }
 
 
+
+async def mini_app_sieges(request: web.Request) -> web.Response:
+    uid = int(request["telegram_user"]["id"])
+    user = db.get_user(uid) or {}
+    clan_id = user.get("clan_id")
+    targets = []
+    if clan_id:
+        for clan in db.top_clans(limit=20):
+            if clan["clan_id"] == clan_id:
+                continue
+            targets.append({
+                "id": clan["clan_id"], "title": clan["title"],
+                "level": clan["level"], "score": clan["castle_score"],
+                "money": clan["money"], "war_open": war_open(clan)
+            })
+    active = []
+    if clan_id:
+        for game in GAMES.values():
+            if game.is_war and not game.finished and clan_id in (game.attacker_clan, game.defender_clan):
+                active.append({
+                    "id": game.game_id, "title": game.title, "phase": game.phase,
+                    "side": "attacker" if game.attacker_clan == clan_id else "defender",
+                    "fighters": len(game.humans(clan_id))
+                })
+    return web.json_response({"ok": True, "clan": db.get_clan(clan_id) if clan_id else None,
+                              "targets": targets, "active": active})
+
+
+
+
 async def mini_app_game(request: web.Request) -> web.Response:
     uid = int(request["telegram_user"]["id"])
     return web.json_response({"ok": True, "game": _mini_game_payload(uid)})
@@ -5527,6 +5557,52 @@ async def mini_app_game_action(request: web.Request) -> web.Response:
             await start_quest(MINI_BOT, user)
             message = "📜 Квест начался!"
         return web.json_response({"ok": True, "message": message,
+                                  "game": _mini_game_payload(uid)})
+    if action == "siege_start":
+        game, fighter = _mini_find_game(uid)
+        if fighter:
+            return web.json_response({"ok": False, "error": "Сначала заверши текущий бой или выйди из него."}, status=409)
+        atk_id = user.get("clan_id")
+        try:
+            def_id = int(body.get("clan_id"))
+        except (TypeError, ValueError):
+            return web.json_response({"ok": False, "error": "Выбери крепость для осады."}, status=400)
+        atk, dfn = db.get_clan(atk_id) if atk_id else None, db.get_clan(def_id)
+        if not atk or not dfn or atk_id == def_id:
+            return web.json_response({"ok": False, "error": "Для осады нужны два разных существующих клана."}, status=400)
+        if not war_open(dfn):
+            label = WAR_HOURS[(dfn.get("war_hours") or 0) % len(WAR_HOURS)][0]
+            return web.json_response({"ok": False, "error": f"Крепость под защитой. Окно осады: {label} (МСК)."}, status=409)
+        for active_game in GAMES.values():
+            if active_game.is_war and not active_game.finished and {atk_id, def_id} & {active_game.attacker_clan, active_game.defender_clan}:
+                return web.json_response({"ok": False, "error": "Один из кланов уже участвует в осаде."}, status=409)
+        gid = f"s{next(SIEGE_IDS)}"
+        game = BattleGame(game_id=gid, mode="attack", title="🪝 Осада",
+                          castle_text=dfn["castle"], bot=MINI_BOT,
+                          attacker_clan=atk_id, defender_clan=def_id)
+        GAMES[gid] = game
+        game.enter_lobby()
+        await game.update_group_msgs()
+        ok, err = await siege_join(MINI_BOT, user, gid, "a")
+        if not ok:
+            game.stop()
+            GAMES.pop(gid, None)
+            return web.json_response({"ok": False, "error": err}, status=409)
+        return web.json_response({"ok": True, "message": "Осада объявлена! Ты вступил в бой.",
+                                  "game": _mini_game_payload(uid)})
+    if action == "siege_join":
+        gid = str(body.get("game_id", ""))
+        game = GAMES.get(gid)
+        if not game or not game.is_war or game.finished:
+            return web.json_response({"ok": False, "error": "Осада уже закончилась."}, status=404)
+        clan_id = user.get("clan_id")
+        side = "a" if clan_id == game.attacker_clan else "d" if clan_id == game.defender_clan else ""
+        if not side:
+            return web.json_response({"ok": False, "error": "Ты не состоишь в одном из этих кланов."}, status=403)
+        ok, err = await siege_join(MINI_BOT, user, gid, side)
+        if not ok:
+            return web.json_response({"ok": False, "error": err}, status=409)
+        return web.json_response({"ok": True, "message": "Ты вступил в осаду!",
                                   "game": _mini_game_payload(uid)})
     game, fighter = _mini_find_game(uid)
     if not game or not fighter:
@@ -5577,6 +5653,7 @@ async def main():
     app.router.add_get("/api/state", mini_app_state)
     app.router.add_post("/api/action", mini_app_action)
     app.router.add_get("/api/game", mini_app_game)
+    app.router.add_get("/api/sieges", mini_app_sieges)
     app.router.add_post("/api/game/action", mini_app_game_action)
     runner = web.AppRunner(app)
     await runner.setup()
