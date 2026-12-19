@@ -50,6 +50,7 @@ SIEGE_BATTLE_SECONDS = 600  # лимит боя (по истечении поб�
 GROUP_UPDATE_EVERY = 2      # обновлять трансляцию в группах раз в N ходов
 RATING_PAGE = 10
 BOT_USERNAME = ""           # заполняется при запуске
+MINI_APP_BOT: Optional[Bot] = None
 TICK_SECONDS = 5.0
 
 # --- Подземелье ---
@@ -5392,10 +5393,78 @@ async def mini_app_state(request: web.Request) -> web.Response:
         "clan_members": [{"name": p["name"], "mask": p.get("mask", "😼"),
                           "score": p.get("castle_score", 0)} for p in members[:20]],
         "hero_classes": [{"id": k, **v} for k, v in HERO_CLASSES.items()],
+        "arena": _mini_arena_payload(uid),
         "features": {"profile": True, "inventory": True, "store": True,
                      "craft": True, "leaderboard": True, "castle": bool(player["clan"]),
-                     "arena": False, "siege": False}
+                     "arena": True, "siege": bool(player["clan"])}
     })
+
+
+
+def _mini_arena_payload(uid: int) -> dict:
+    game = GAMES.get(ARENA_ID)
+    if not game or game.finished:
+        return {"active": False, "title": "Главная Арена", "fighters": [], "cells": [], "logs": []}
+    me = game.fighters.get(str(uid))
+    cells = []
+    for y in range(game.height):
+        row = []
+        for x in range(game.width):
+            f = game.get_fighter_at(x, y)
+            mat = game.materials[y][x]
+            row.append({"x": x, "y": y,
+                        "kind": "fighter" if f else ("material" if mat else "empty"),
+                        "icon": (f.icon + f.cell_marks) if f else (mat.icon if mat else game._empty_glyph(x, y)),
+                        "name": f.name if f else (mat.title if mat else ""),
+                        "hp": f.hp if f else None,
+                        "self": bool(f and f.user_id == uid),
+                        "dead": bool(f and f.dead)})
+        cells.append(row)
+    fighters = [{"name": f.name, "icon": f.icon, "hp": f.hp, "max_hp": f.initial_hp,
+                 "kills": f.kills, "dead": f.dead, "is_boss": f.mob_type in ("ogre_arena","dragon")}
+                for f in game.fighters.values()]
+    return {"active": True, "title": game.title, "phase": game.phase, "tick": game.tick,
+            "width": game.width, "height": game.height, "cells": cells, "fighters": fighters,
+            "logs": game.logs[-6:], "joined": bool(me and not me.dead),
+            "self": ({"x": me.x, "y": me.y, "hp": me.hp, "max_hp": me.initial_hp,
+                      "dead": me.dead, "weapon": me.weapon.get("emoji", "🗡")}
+                     if me else None)}
+
+
+async def mini_app_arena_action(request: web.Request) -> web.Response:
+    uid = int(request["telegram_user"]["id"])
+    user = db.get_user(uid) or db.ensure_user(uid, str(request["telegram_user"].get("first_name","Игрок")))
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    action = str(body.get("action", ""))
+    if action == "join":
+        if MINI_APP_BOT is None:
+            return web.json_response({"ok": False, "error": "Арена запускается, попробуйте ещё раз."}, status=503)
+        message = await join_arena(MINI_APP_BOT, user)
+        if message.startswith("Вы уже") and "Арена" not in message:
+            return web.json_response({"ok": False, "error": message}, status=409)
+        return web.json_response({"ok": True, "message": message, "arena": _mini_arena_payload(uid)})
+    game = GAMES.get(ARENA_ID)
+    fighter = game.fighters.get(str(uid)) if game else None
+    if not game or game.finished or not fighter or fighter.dead:
+        return web.json_response({"ok": False, "error": "Сначала вступи на арену."}, status=400)
+    if action == "tap":
+        try:
+            x, y = int(body.get("x")), int(body.get("y"))
+        except (TypeError, ValueError):
+            return web.json_response({"ok": False, "error": "Неверная клетка."}, status=400)
+        if not (0 <= x < game.width and 0 <= y < game.height):
+            return web.json_response({"ok": False, "error": "Клетка вне арены."}, status=400)
+        message = await game.handle_tap(fighter, x, y)
+        await game.broadcast()
+        return web.json_response({"ok": True, "message": message, "arena": _mini_arena_payload(uid)})
+    if action == "leave":
+        fighter.dead = True
+        await game.broadcast()
+        return web.json_response({"ok": True, "message": "Ты покинул арену.", "arena": _mini_arena_payload(uid)})
+    return web.json_response({"ok": False, "error": "Неизвестное действие арены."}, status=400)
 
 
 async def mini_app_action(request: web.Request) -> web.Response:
@@ -5480,6 +5549,7 @@ async def main():
     app.router.add_get("/api/me", mini_app_me)
     app.router.add_get("/api/state", mini_app_state)
     app.router.add_post("/api/action", mini_app_action)
+    app.router.add_post("/api/arena", mini_app_arena_action)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", port)
@@ -5487,8 +5557,9 @@ async def main():
     logger.info("Mini App web server listening on port %s", port)
     bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()
-    global BOT_USERNAME
+    global BOT_USERNAME, MINI_APP_BOT
     BOT_USERNAME = (await bot.get_me()).username or ""
+    MINI_APP_BOT = bot
     dp.include_router(router)
     asyncio.create_task(tournament_scheduler(bot))
     logger.info("CatWars Bot + Mini App запущены!")
