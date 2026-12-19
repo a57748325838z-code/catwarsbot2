@@ -58,7 +58,7 @@ async function refresh(){state=await api('/api/state');render();renderArena(stat
 function go(page){document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===page));document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x.dataset.page===page));tg?.HapticFeedback?.selectionChanged();window.scrollTo({top:0,behavior:'smooth'})}
 function render(){
 const p=state.player;
-document.getElementById('arenaHero').textContent=p.name||'Герой';document.getElementById('arenaScore').textContent='Слава: '+num(p.castle_score);
+
 document.getElementById('avatar').textContent=p.mask||'😼';document.getElementById('playerName').textContent=p.name||'Игрок';
 document.getElementById('clanLine').textContent=p.clan?'🏰 '+p.clan:'Без клана · странник';
 document.getElementById('money').textContent=num(p.money);document.getElementById('score').textContent=num(p.castle_score);document.getElementById('clanLevel').textContent=p.clan_level||'—';
@@ -81,7 +81,6 @@ const buy=e.target.closest('[data-buy]');if(buy){act({action:'buy',item:buy.data
 const craft=e.target.closest('[data-craft]');if(craft){act({action:'craft',item:craft.dataset.craft});return}
 const cls=e.target.closest('[data-class]');if(cls){act({action:'class',hero_class:cls.dataset.class});return}
 });
-document.getElementById('openArena').onclick=()=>openBot('arena');
 document.getElementById('openBot').onclick=()=>openBot('');
 function openBot(start){if(botUsername){const url='https://t.me/'+botUsername+(start?'?start='+start:'');tg?.openTelegramLink?.(url)}else toast('Открой чат с CatWars через список чатов Telegram')}
 async function arenaApi(payload){const res=await fetch('/api/arena',{method:'POST',headers:{Authorization:'tma '+tg.initData,'Content-Type':'application/json'},body:JSON.stringify(payload)});const d=await res.json();if(!res.ok||!d.ok)throw new Error(d.error||'Ошибка арены');toast(d.message||'Готово');renderArena(d.arena);return d}
@@ -89,7 +88,7 @@ function renderArena(a){const game=document.getElementById('arenaGame');if(!game
 document.getElementById('joinArena').onclick=async()=>{try{await arenaApi({action:'join'});await refresh()}catch(e){toast(e.message)}};document.getElementById('arenaBoard').addEventListener('click',async e=>{const cell=e.target.closest('[data-x]');if(!cell)return;try{await arenaApi({action:'tap',x:Number(cell.dataset.x),y:Number(cell.dataset.y)})}catch(err){toast(err.message)}});document.getElementById('arenaBlock').onclick=async()=>{try{const me=state.arena&&state.arena.self;if(me)await arenaApi({action:'tap',x:me.x,y:me.y})}catch(e){toast(e.message)}};document.getElementById('arenaLeave').onclick=async()=>{try{await arenaApi({action:'leave'});await refresh()}catch(e){toast(e.message)}};
 async function boot(){if(!tg?.initData){loading.textContent='Открой CatWars через кнопку в Telegram-боте.';return}
 try{const me=await api('/api/me');botUsername=me.bot_username||'';await refresh();loading.classList.add('hidden');app.classList.remove('hidden')}
-catch(e){loading.textContent=e.message||'Не удалось подключиться к CatWars'}}
+catch(e){loading.textContent=e.message||'Не удалось подключиться к CatWars';console.error('CatWars startup failed:',e)}}
 boot();setInterval(()=>{if(state&&document.getElementById('arena').classList.contains('active'))refresh().catch(()=>{})},3500);
 })();
 </script></body></html>
