@@ -5546,6 +5546,7 @@ async def main():
     app = web.Application(middlewares=[mini_app_auth_middleware])
     app.router.add_get("/", mini_app_index)
     app.router.add_get("/health", lambda request: web.Response(text="CatWars bot is running"))
+    app.router.add_static("/assets/", os.path.join(os.path.dirname(__file__), "webapp", "assets"), show_index=False)
     app.router.add_get("/api/me", mini_app_me)
     app.router.add_get("/api/state", mini_app_state)
     app.router.add_post("/api/action", mini_app_action)
